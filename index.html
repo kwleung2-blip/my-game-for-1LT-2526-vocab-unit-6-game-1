@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英語單字消消樂</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&family=Noto+Sans+TC:wght@400;700;900&display=swap');
+
+        body {
+            font-family: 'Nunito', 'Noto Sans TC', sans-serif;
+            background-color: #f0fdf4;
+            background-image: radial-gradient(#bbf7d0 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .game-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+
+        .game-card:hover:not(.matched):not(.selected) {
+            transform: translateY(-5px) scale(1.02);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+
+        .game-card.en-card.selected {
+            background-color: #3b82f6 !important;
+            color: white !important;
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+            border-color: #2563eb !important;
+        }
+
+        .game-card.zh-card.selected {
+            background-color: #ec4899 !important;
+            color: white !important;
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(236, 72, 153, 0.5);
+            border-color: #db2777 !important;
+        }
+
+        .game-card.matched {
+            opacity: 0;
+            transform: scale(0.8);
+            pointer-events: none;
+        }
+
+        .game-card.error {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+            background-color: #ef4444 !important;
+            color: white !important;
+            border-color: #dc2626;
+        }
+
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-2px, 0, 0); }
+            20%, 80% { transform: translate3d(3px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-5px, 0, 0); }
+            40%, 60% { transform: translate3d(5px, 0, 0); }
+        }
+
+        @keyframes popIn {
+            0% { opacity: 0; transform: scale(0.5); }
+            70% { transform: scale(1.1); }
+            100% { opacity: 1; transform: scale(1); }
+        }
+
+        .animate-pop {
+            animation: popIn 0.5s ease-out forwards;
+        }
+        
+        /* 拆字底線樣式：用底線分開音節 */
+        .game-card u {
+            text-decoration: none;
+            border-bottom: 2px solid currentColor;
+            padding-bottom: 1px;
+            margin: 0 1.5px; /* 讓不同音節的底線之間產生小空隙 */
+        }
+
+        /* 隱藏滾動條但保留功能 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-8 px-4 text-slate-800">
+
+    <!-- 標題區 -->
+    <header class="text-center mb-8 animate-pop">
+        <h1 class="text-4xl md:text-5xl font-black text-emerald-600 tracking-wide mb-3 drop-shadow-sm">
+            🌟 英語消消樂 🌟
+        </h1>
+        <p class="text-lg text-emerald-700 font-bold bg-emerald-100 px-4 py-2 rounded-full inline-block shadow-sm">
+            找出相對應的英文與中文意思！
+        </p>
+    </header>
+
+    <!-- 狀態區 -->
+    <div class="w-full max-w-4xl flex justify-between items-center mb-6 px-4 animate-pop" style="animation-delay: 0.1s;">
+        <div class="flex items-center gap-3">
+            <span class="text-xl font-bold text-slate-600">進度:</span>
+            <div class="w-32 md:w-48 h-4 bg-slate-200 rounded-full overflow-hidden shadow-inner">
+                <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-teal-500 w-0 transition-all duration-500 ease-out"></div>
+            </div>
+            <span id="score-text" class="text-lg font-bold text-emerald-600">0 / 8</span>
+        </div>
+        <button onclick="initGame()" class="flex items-center gap-2 bg-white text-emerald-600 border-2 border-emerald-500 hover:bg-emerald-50 font-bold py-2 px-4 rounded-xl shadow-sm transition-colors active:scale-95">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+            重新開始
+        </button>
+    </div>
+
+    <!-- 遊戲網格 -->
+    <main class="w-full max-w-5xl flex-1 flex flex-col items-center">
+        <div class="flex flex-col md:flex-row gap-6 md:gap-8 w-full perspective-1000">
+            <!-- 英文區 (左/上) -->
+            <div class="flex-1 bg-blue-50/50 p-4 md:p-6 rounded-3xl border-2 border-blue-100 shadow-sm relative">
+                <div class="absolute -top-3 left-1/2 transform -translate-x-1/2 bg-blue-100 text-blue-700 px-4 py-1 rounded-full font-black text-sm border-2 border-blue-200 shadow-sm">English</div>
+                <div id="en-board" class="grid grid-cols-2 gap-3 md:gap-4 w-full mt-2">
+                    <!-- 英文卡片由 JS 動態生成 -->
+                </div>
+            </div>
+            
+            <!-- 中文區 (右/下) -->
+            <div class="flex-1 bg-pink-50/50 p-4 md:p-6 rounded-3xl border-2 border-pink-100 shadow-sm relative mt-4 md:mt-0">
+                <div class="absolute -top-3 left-1/2 transform -translate-x-1/2 bg-pink-100 text-pink-700 px-4 py-1 rounded-full font-black text-sm border-2 border-pink-200 shadow-sm">中文</div>
+                <div id="zh-board" class="grid grid-cols-2 gap-3 md:gap-4 w-full mt-2">
+                    <!-- 中文卡片由 JS 動態生成 -->
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- 勝利彈窗 -->
+    <div id="win-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm hidden items-center justify-center z-50 opacity-0 transition-opacity duration-300">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl text-center max-w-sm w-11/12 transform scale-90 transition-transform duration-300 relative overflow-hidden">
+            <div class="absolute -top-10 -right-10 w-32 h-32 bg-emerald-100 rounded-full blur-2xl opacity-50"></div>
+            <div class="absolute -bottom-10 -left-10 w-32 h-32 bg-blue-100 rounded-full blur-2xl opacity-50"></div>
+            
+            <div class="text-6xl mb-4 relative z-10 animate-bounce">🎉</div>
+            <h2 class="text-3xl font-black text-slate-800 mb-2 relative z-10">太棒了！過關！</h2>
+            <p class="text-slate-500 font-bold mb-8 relative z-10">你成功消除了所有的單字方塊！</p>
+            <button onclick="closeWinModal(); initGame();" class="w-full relative z-10 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white font-bold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all active:scale-95 text-lg">
+                再來一局
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 詞彙庫 (8對 = 16個方塊)
+        // 使用 <u> 標籤來產生底線拆字效果，並將詞性標示為較小的字體
+        const vocabulary = [
+            { en: "<u>up</u><u>set</u> <span class='text-sm font-normal opacity-80'>(adj.)</span>", zh: "心煩意亂" },
+            { en: "<u>wor</u><u>ried</u> <span class='text-sm font-normal opacity-80'>(adj.)</span>", zh: "擔心的" },
+            { en: "<u>teens</u> <span class='text-sm font-normal opacity-80'>(n.)</span>", zh: "青少年" },
+            { en: "<u>bul</u><u>ly</u> <span class='text-sm font-normal opacity-80'>(v./n.)</span>", zh: "霸凌" },
+            { en: "<u>talk</u> <u>to</u> <u>par</u><u>ents</u> <span class='text-sm font-normal opacity-80'>(phr.)</span>", zh: "和父母談談" },
+            { en: "<u>so</u><u>cial</u> <u>work</u><u>er</u> <span class='text-sm font-normal opacity-80'>(n.)</span>", zh: "社工" },
+            { en: "<u>heal</u><u>thy</u> <span class='text-sm font-normal opacity-80'>(adj.)</span>", zh: "健康的" },
+            { en: "<u>pos</u><u>i</u><u>tive</u> <span class='text-sm font-normal opacity-80'>(adj.)</span>", zh: "正向的" }
+        ];
+
+        let selectedCards = [];
+        let matchedPairsCount = 0;
+        let isLocked = false;
+        const totalPairs = vocabulary.length;
+
+        const enBoardElement = document.getElementById('en-board');
+        const zhBoardElement = document.getElementById('zh-board');
+        const progressBar = document.getElementById('progress-bar');
+        const scoreText = document.getElementById('score-text');
+        const winModal = document.getElementById('win-modal');
+
+        // 洗牌函數
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // 初始化遊戲
+        function initGame() {
+            enBoardElement.innerHTML = '';
+            zhBoardElement.innerHTML = '';
+            selectedCards = [];
+            matchedPairsCount = 0;
+            isLocked = false;
+            updateProgress();
+
+            let enCardsData = [];
+            let zhCardsData = [];
+
+            // 生成卡片數據
+            vocabulary.forEach((item, index) => {
+                // 英文卡片
+                enCardsData.push({
+                    id: `en-${index}`,
+                    pairId: index,
+                    text: item.en,
+                    type: 'en'
+                });
+                // 中文卡片
+                zhCardsData.push({
+                    id: `zh-${index}`,
+                    pairId: index,
+                    text: item.zh,
+                    type: 'zh'
+                });
+            });
+
+            // 分別洗牌
+            shuffleArray(enCardsData);
+            shuffleArray(zhCardsData);
+
+            // 渲染英文卡片
+            enCardsData.forEach((card, index) => {
+                const cardEl = createCardElement(card, index, 'en');
+                enBoardElement.appendChild(cardEl);
+            });
+
+            // 渲染中文卡片
+            zhCardsData.forEach((card, index) => {
+                const cardEl = createCardElement(card, index + 8, 'zh');
+                zhBoardElement.appendChild(cardEl);
+            });
+        }
+
+        function createCardElement(card, index, type) {
+            const cardEl = document.createElement('div');
+            
+            // 基礎與顏色樣式
+            let colorClasses = type === 'en' 
+                ? 'en-card bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100 shadow-blue-100/50' 
+                : 'zh-card bg-pink-50 border-pink-200 text-pink-700 hover:bg-pink-100 shadow-pink-100/50';
+
+            cardEl.className = `game-card animate-pop flex items-center justify-center text-center p-2 rounded-2xl cursor-pointer border-2 shadow-sm min-h-[5rem] sm:min-h-[6rem] md:min-h-[7rem] select-none text-sm sm:text-base md:text-lg font-bold ${colorClasses}`;
+            
+            if(type === 'en') {
+                cardEl.style.fontFamily = "'Nunito', sans-serif";
+            }
+            
+            cardEl.style.animationDelay = `${index * 0.03}s`;
+            cardEl.dataset.id = card.id;
+            cardEl.dataset.pairId = card.pairId;
+            cardEl.dataset.type = type;
+            cardEl.innerHTML = `<span class="break-words w-full px-1">${card.text}</span>`;
+            
+            // 點擊事件
+            cardEl.addEventListener('click', () => handleCardClick(cardEl, card));
+            
+            return cardEl;
+        }
+
+        // 處理卡片點擊
+        function handleCardClick(cardEl, cardData) {
+            // 如果鎖定中、已配對、或已選取該卡片，則忽略
+            if (isLocked || cardEl.classList.contains('matched') || cardEl.classList.contains('selected')) {
+                return;
+            }
+
+            // 選取卡片
+            cardEl.classList.add('selected');
+            selectedCards.push({ element: cardEl, data: cardData });
+
+            // 如果選了兩張，進行判定
+            if (selectedCards.length === 2) {
+                checkMatch();
+            }
+        }
+
+        // 檢查是否配對成功
+        function checkMatch() {
+            isLocked = true;
+            const [card1, card2] = selectedCards;
+
+            // 判斷 pairId 是否相同，且必須是一中一英 (防止雖然不小心寫錯邏輯點到同樣的)
+            const isMatch = (card1.data.pairId === card2.data.pairId) && (card1.data.type !== card2.data.type);
+
+            if (isMatch) {
+                // 配對成功
+                setTimeout(() => {
+                    card1.element.classList.remove('selected');
+                    card2.element.classList.remove('selected');
+                    card1.element.classList.add('matched');
+                    card2.element.classList.add('matched');
+                    
+                    matchedPairsCount++;
+                    updateProgress();
+                    resetSelection();
+
+                    // 檢查是否獲勝
+                    if (matchedPairsCount === totalPairs) {
+                        setTimeout(showWinModal, 400);
+                    }
+                }, 400); // 稍微延遲讓玩家看到第二張被選中的狀態
+            } else {
+                // 配對失敗
+                card1.element.classList.remove('selected');
+                card2.element.classList.remove('selected');
+                card1.element.classList.add('error');
+                card2.element.classList.add('error');
+
+                setTimeout(() => {
+                    card1.element.classList.remove('error');
+                    card2.element.classList.remove('error');
+                    resetSelection();
+                }, 600); // 震動動畫結束後恢復
+            }
+        }
+
+        function resetSelection() {
+            selectedCards = [];
+            isLocked = false;
+        }
+
+        function updateProgress() {
+            scoreText.innerText = `${matchedPairsCount} / ${totalPairs}`;
+            const percentage = (matchedPairsCount / totalPairs) * 100;
+            progressBar.style.width = `${percentage}%`;
+        }
+
+        function showWinModal() {
+            winModal.classList.remove('hidden');
+            winModal.classList.add('flex');
+            // 觸發漸顯動畫
+            requestAnimationFrame(() => {
+                winModal.classList.remove('opacity-0');
+                winModal.querySelector('div').classList.remove('scale-90');
+                winModal.querySelector('div').classList.add('scale-100');
+            });
+        }
+
+        function closeWinModal() {
+            winModal.classList.add('opacity-0');
+            winModal.querySelector('div').classList.remove('scale-100');
+            winModal.querySelector('div').classList.add('scale-90');
+            setTimeout(() => {
+                winModal.classList.add('hidden');
+                winModal.classList.remove('flex');
+            }, 300);
+        }
+
+        // 啟動遊戲
+        window.onload = initGame;
+    </script>
+</body>
+</html>
